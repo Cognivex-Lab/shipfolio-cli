@@ -195,6 +195,44 @@ func TestAIAndPaidReports(t *testing.T) {
 	if r := app.exec("visibility"); r.code != 0 || !strings.Contains(r.stdout, "No prompts yet.") || !strings.Contains(r.stdout, "alpha.com  0        0        —") {
 		t.Fatalf("empty visibility: %q", r.stdout)
 	}
+	// Prompts: list, add (asking at once), check, suggest, and remove only
+	// after a yes.
+	if r := app.exec("prompts", "alpha.com"); r.code != 0 || !strings.Contains(r.stdout, "prompts add alpha.com") {
+		t.Fatalf("no prompts: %+v", r)
+	}
+	api.extra["POST /v1/products/prd_a/visibility/prompts"] = ok(`{"id":"vpr_9","text":"best form builder","product_id":"prd_a"}`)
+	api.extra["POST /v1/visibility/prompts/vpr_9/check"] = ok(`{"configured_engines":["claude","chatgpt"]}`)
+	api.extra["DELETE /v1/visibility/prompts/vpr_9"] = ok(`{"deleted":true}`)
+	api.extra["POST /v1/products/prd_a/visibility/ideas"] = ok(`{"product_id":"prd_a","from":"claude","ideas":[{"text":"what is the easiest survey tool?","why":"People search for it.","queries":[]}]}`)
+	if r := app.exec("prompts", "add", "alpha.com", "best form builder", "--check"); r.code != 0 || !strings.Contains(r.stdout, "Added vpr_9  best form builder") || !strings.Contains(r.stdout, "being asked now") {
+		t.Fatalf("prompts add: %+v", r)
+	}
+	if got := api.Calls(); got[len(got)-2] != "POST /v1/products/prd_a/visibility/prompts" || got[len(got)-1] != "POST /v1/visibility/prompts/vpr_9/check" {
+		t.Fatalf("calls = %v", got[len(got)-2:])
+	}
+	if got := api.body("POST /v1/products/prd_a/visibility/prompts"); got != `{"text":"best form builder"}` {
+		t.Fatalf("body = %q", got)
+	}
+	if r := app.exec("prompts", "add", "alpha.com"); r.code != 2 {
+		t.Fatalf("add without a question: %+v", r)
+	}
+	api.extra["GET /v1/visibility"] = ok(`{"period":` + period + `,"configured_engines":["claude","chatgpt"],"product_id":"prd_a","prompts":[{"id":"vpr_9","text":"best form builder"}],"note":""}`)
+	if r := app.exec("prompts", "alpha.com"); r.code != 0 || !strings.Contains(r.stdout, "vpr_9  best form builder") {
+		t.Fatalf("prompts: %+v", r)
+	}
+	if r := app.exec("prompts", "check", "alpha.com"); r.code != 0 || !strings.Contains(r.stdout, "Asking claude, chatgpt  best form builder") || api.lastCall() != "POST /v1/visibility/prompts/vpr_9/check" {
+		t.Fatalf("prompts check: %+v", r)
+	}
+	if r := app.exec("prompts", "suggest", "alpha.com", "--lang", "zh-CN"); r.code != 0 || !strings.Contains(r.stdout, `"what is the easiest survey tool?"`) || !strings.Contains(r.stdout, "Nothing was added") || api.lastCall() != "POST /v1/products/prd_a/visibility/ideas?lang=zh-CN" {
+		t.Fatalf("prompts suggest: %+v", r)
+	}
+	before := len(api.Calls())
+	if r := app.exec("prompts", "rm", "vpr_9"); r.code != 2 || len(api.Calls()) != before {
+		t.Fatalf("rm without --yes off a terminal must not delete: %+v", r)
+	}
+	if r := app.exec("prompts", "rm", "vpr_9", "--yes"); r.code != 0 || !strings.Contains(r.stdout, "Removed vpr_9.") || api.lastCall() != "DELETE /v1/visibility/prompts/vpr_9" {
+		t.Fatalf("prompts rm: %+v", r)
+	}
 	r = app.exec("gaps", "alpha.com", "--advise", "--lang", "es")
 	if r.code != 0 || !strings.Contains(r.stdout, "Publish a comparison.") || !strings.Contains(r.stdout, "  - Write /vs/beta") || !strings.Contains(r.stdout, "reddit.com: Answer the thread.") {
 		t.Fatalf("gaps --advise: %q", r.stdout)

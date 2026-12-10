@@ -98,6 +98,7 @@ SEO and GEO:
   ai-traffic [PRODUCT]       Visits that came from AI assistants
   visibility [PRODUCT]       How often AI assistants name the products
   gaps PRODUCT               Prompts that do not name it (--advise asks Claude what to do)
+  prompts PRODUCT            The questions asked of AI assistants (add, rm, check, suggest)
 
 Paid SEO data (from the plan's monthly allowance):
   seo-data                   What the allowance is and how much is spent
@@ -176,6 +177,8 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		err = a.visibility(ctx, rest)
 	case "gaps":
 		err = a.gaps(ctx, rest)
+	case "prompts", "prompt":
+		err = a.prompts(ctx, rest)
 	case "index":
 		err = a.index(ctx, rest)
 	case "coverage":

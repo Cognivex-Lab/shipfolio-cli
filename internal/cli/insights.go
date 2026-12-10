@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"math"
@@ -383,12 +384,12 @@ func (a *App) visibility(ctx context.Context, args []string) error {
 			tracked += p.Prompts
 		}
 		if tracked == 0 {
-			fmt.Fprintln(a.Stdout, "\nNo prompts yet. Add the questions people ask assistants in the dashboard, on a product's AI visibility page.")
+			fmt.Fprintln(a.Stdout, "\nNo prompts yet. Add the questions people ask assistants with 'shipfolio prompts add PRODUCT \"…\"'.")
 		}
 	}
 	if len(pos) == 1 {
 		if len(d.Prompts) == 0 {
-			fmt.Fprintln(a.Stdout, "\nNo prompts yet. Add the questions people ask assistants in the dashboard, on the product's AI visibility page.")
+			fmt.Fprintln(a.Stdout, "\nNo prompts yet. Add the questions people ask assistants with 'shipfolio prompts add'.")
 		} else {
 			fmt.Fprintln(a.Stdout, "\nPrompts asked each week:")
 			for _, p := range d.Prompts {
@@ -397,6 +398,186 @@ func (a *App) visibility(ctx context.Context, args []string) error {
 			fmt.Fprintf(a.Stdout, "\nRun 'shipfolio gaps %s' for the prompts that do not name it.\n", pos[0])
 		}
 	}
+	return nil
+}
+
+// prompts manages the questions a product is tracked by in AI answers.
+// Each is asked of every engine once a week, so adding one spends.
+func (a *App) prompts(ctx context.Context, args []string) error {
+	if len(args) > 0 {
+		switch args[0] {
+		case "add":
+			return a.promptsAdd(ctx, args[1:])
+		case "rm", "remove", "delete":
+			return a.promptsRemove(ctx, args[1:])
+		case "check":
+			return a.promptsCheck(ctx, args[1:])
+		case "suggest":
+			return a.promptsSuggest(ctx, args[1:])
+		}
+	}
+	fs, c := newFlags("prompts", "prompts PRODUCT\n       shipfolio prompts add PRODUCT QUESTION... [--check]\n       shipfolio prompts rm PROMPT_ID... [--yes]\n       shipfolio prompts check PRODUCT\n       shipfolio prompts suggest PRODUCT [--lang en|es|zh-CN]", a.Stderr)
+	cl, p, pos, err := a.oneProduct(ctx, fs, c, args, 1, "one product")
+	if err != nil {
+		return err
+	}
+	var resp client.Envelope[client.Visibility]
+	if printed, err := a.fetch(ctx, cl, c, "GET", "/v1/visibility", url.Values{"product_id": {p.ID}}, nil, &resp); printed || err != nil {
+		return err
+	}
+	if len(resp.Data.Prompts) == 0 {
+		fmt.Fprintf(a.Stdout, "%s tracks no prompts yet. Add one with 'shipfolio prompts add %s \"a question a customer would ask\"', or see 'shipfolio prompts suggest %s'.\n", p.Domain, pos[0], pos[0])
+		return nil
+	}
+	tw := newTable(a.Stdout)
+	row(tw, "ID", "PROMPT")
+	for _, pr := range resp.Data.Prompts {
+		row(tw, pr.ID, pr.Text)
+	}
+	return tw.Flush()
+}
+
+func (a *App) promptsAdd(ctx context.Context, args []string) error {
+	fs, c := newFlags("prompts add", "prompts add PRODUCT QUESTION... [--check]", a.Stderr)
+	check := fs.Bool("check", false, "ask the assistants each new prompt now")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) < 2 {
+		return usagef("prompts add needs a product and at least one question, each in quotes")
+	}
+	cl, err := a.client(c)
+	if err != nil {
+		return err
+	}
+	ps, err := a.resolve(ctx, cl, pos[:1])
+	if err != nil {
+		return err
+	}
+	for _, text := range pos[1:] {
+		var resp client.Envelope[client.Prompt]
+		printed, err := a.fetch(ctx, cl, c, "POST", "/v1/products/"+url.PathEscape(ps[0].ID)+"/visibility/prompts", nil, map[string]string{"text": text}, &resp)
+		if err != nil {
+			return err
+		}
+		id := resp.Data.ID
+		if !printed {
+			fmt.Fprintf(a.Stdout, "Added %s  %s\n", id, resp.Data.Text)
+		}
+		if *check && id != "" {
+			if err := a.askNow(ctx, cl, id); err != nil {
+				return err
+			}
+		}
+	}
+	if c.json {
+		return nil
+	}
+	if *check {
+		fmt.Fprintf(a.Stdout, "\nThe assistants are being asked now. See 'shipfolio visibility %s' in a minute or two.\n", pos[0])
+	} else {
+		fmt.Fprintf(a.Stdout, "\nEach is asked once a week. Ask now with 'shipfolio prompts check %s'.\n", pos[0])
+	}
+	return nil
+}
+
+func (a *App) askNow(ctx context.Context, cl *client.Client, id string) error {
+	_, err := cl.Do(ctx, "POST", "/v1/visibility/prompts/"+url.PathEscape(id)+"/check", nil, nil)
+	return err
+}
+
+func (a *App) promptsRemove(ctx context.Context, args []string) error {
+	fs, c := newFlags("prompts rm", "prompts rm PROMPT_ID... [--yes]", a.Stderr)
+	yes := fs.Bool("yes", false, "remove without asking")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) == 0 {
+		return usagef("prompts rm needs a prompt id; 'shipfolio prompts PRODUCT' lists them")
+	}
+	cl, err := a.client(c)
+	if err != nil {
+		return err
+	}
+	if err := a.confirm(*yes, fmt.Sprintf("Stop tracking %d prompt(s) and delete their answers?", len(pos))); err != nil {
+		return err
+	}
+	for _, id := range pos {
+		var resp client.Envelope[struct{}]
+		printed, err := a.fetch(ctx, cl, c, "DELETE", "/v1/visibility/prompts/"+url.PathEscape(id), nil, nil, &resp)
+		if err != nil {
+			return err
+		}
+		if !printed {
+			fmt.Fprintf(a.Stdout, "Removed %s.\n", id)
+		}
+	}
+	return nil
+}
+
+func (a *App) promptsCheck(ctx context.Context, args []string) error {
+	fs, c := newFlags("prompts check", "prompts check PRODUCT", a.Stderr)
+	cl, p, pos, err := a.oneProduct(ctx, fs, c, args, 1, "one product")
+	if err != nil {
+		return err
+	}
+	var vis client.Envelope[client.Visibility]
+	raw, err := cl.Do(ctx, "GET", "/v1/visibility", url.Values{"product_id": {p.ID}}, nil)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(raw, &vis); err != nil {
+		return fmt.Errorf("unexpected response from /v1/visibility: %w", err)
+	}
+	if len(vis.Data.Prompts) == 0 {
+		return fmt.Errorf("%s tracks no prompts; add one with 'shipfolio prompts add %s \"…\"'", p.Domain, pos[0])
+	}
+	for _, pr := range vis.Data.Prompts {
+		var resp client.Envelope[client.PromptCheck]
+		printed, err := a.fetch(ctx, cl, c, "POST", "/v1/visibility/prompts/"+url.PathEscape(pr.ID)+"/check", nil, nil, &resp)
+		if err != nil {
+			return err
+		}
+		if !printed {
+			fmt.Fprintf(a.Stdout, "Asking %s  %s\n", strings.Join(resp.Data.Engines, ", "), pr.Text)
+		}
+	}
+	if !c.json {
+		fmt.Fprintf(a.Stdout, "\nAn engine answers a prompt at most once a day. See 'shipfolio visibility %s' in a minute or two.\n", pos[0])
+	}
+	return nil
+}
+
+func (a *App) promptsSuggest(ctx context.Context, args []string) error {
+	fs, c := newFlags("prompts suggest", "prompts suggest PRODUCT [--lang en|es|zh-CN]", a.Stderr)
+	lang := langFlag(fs)
+	cl, p, pos, err := a.oneProduct(ctx, fs, c, args, 1, "one product")
+	if err != nil {
+		return err
+	}
+	if err := checkLang(*lang); err != nil {
+		return err
+	}
+	if !c.json {
+		fmt.Fprintln(a.Stderr, "Looking for questions worth tracking…")
+	}
+	var resp client.Envelope[client.PromptIdeas]
+	if printed, err := a.fetch(ctx, cl, c, "POST", "/v1/products/"+url.PathEscape(p.ID)+"/visibility/ideas", url.Values{"lang": {*lang}}, nil, &resp); printed || err != nil {
+		return err
+	}
+	if len(resp.Data.Ideas) == 0 {
+		fmt.Fprintln(a.Stdout, "No suggestions: the product's searches hold no questions that are not tracked already.")
+		return nil
+	}
+	for _, idea := range resp.Data.Ideas {
+		fmt.Fprintf(a.Stdout, "%q\n", idea.Text)
+		if idea.Why != "" {
+			fmt.Fprintln(a.Stdout, indent(idea.Why))
+		}
+	}
+	fmt.Fprintf(a.Stdout, "\nNothing was added. Track one with 'shipfolio prompts add %s \"…\"'.\n", pos[0])
 	return nil
 }
 
@@ -433,7 +614,7 @@ func (a *App) gaps(ctx context.Context, args []string) error {
 	fmt.Fprintf(a.Stdout, "%s · named in %d prompts, missing from %d\n", p.Domain, g.Covered, len(g.Prompts))
 	switch {
 	case g.Covered == 0 && len(g.Prompts) == 0 && g.Unanswered == 0:
-		fmt.Fprintln(a.Stdout, "\nNo answers to compare yet. Add the questions people ask assistants in the dashboard, on the product's AI visibility page; each is asked once a week.")
+		fmt.Fprintln(a.Stdout, "\nNo answers to compare yet. Add the questions people ask assistants with 'shipfolio prompts add'; each is asked once a week.")
 		return nil
 	case g.Unanswered > 0:
 		fmt.Fprintf(a.Stdout, "%d prompts have no answer yet.\n", g.Unanswered)
