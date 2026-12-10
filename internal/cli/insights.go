@@ -368,12 +368,18 @@ func (a *App) visibility(ctx context.Context, args []string) error {
 		}
 	} else {
 		row(tw, "", "ANSWERS", "MENTIONED", "CITED", "AVG RANK", "SHARE OF VOICE")
-		for _, r := range []struct {
-			label string
-			s     client.VisibilityStats
-		}{{"this period", d.Current}, {"the one before", d.Previous}} {
-			row(tw, r.label, strconv.Itoa(r.s.Answered), fmtRate(r.s.MentionRate), fmtRate(r.s.CitationRate), fmtPos(r.s.AvgRank), fmtRate(r.s.ShareOfVoice))
+		stat := func(label string, v client.VisibilityStats) {
+			row(tw, label, strconv.Itoa(v.Answered), fmtRate(v.MentionRate), fmtRate(v.CitationRate), fmtPos(v.AvgRank), fmtRate(v.ShareOfVoice))
 		}
+		stat("this period", d.Current)
+		if len(d.ByEngine) > 1 {
+			for _, e := range d.Engines {
+				if es, ok := d.ByEngine[e]; ok {
+					stat("  "+e, es)
+				}
+			}
+		}
+		stat("the one before", d.Previous)
 	}
 	if err := tw.Flush(); err != nil {
 		return err
@@ -391,9 +397,22 @@ func (a *App) visibility(ctx context.Context, args []string) error {
 		if len(d.Prompts) == 0 {
 			fmt.Fprintln(a.Stdout, "\nNo prompts yet. Add the questions people ask assistants with 'shipfolio prompts add'.")
 		} else {
-			fmt.Fprintln(a.Stdout, "\nPrompts asked each week:")
+			fmt.Fprintln(a.Stdout, "\nEach assistant's latest answer to the prompts asked each week:")
+			pt := newTable(a.Stdout)
+			head := []string{"PROMPT"}
+			for _, e := range d.Engines {
+				head = append(head, strings.ToUpper(e))
+			}
+			row(pt, head...)
 			for _, p := range d.Prompts {
-				fmt.Fprintf(a.Stdout, "  %s\n", p.Text)
+				cells := []string{p.Text}
+				for _, e := range d.Engines {
+					cells = append(cells, checkCell(p.Latest, e))
+				}
+				row(pt, cells...)
+			}
+			if err := pt.Flush(); err != nil {
+				return err
 			}
 			fmt.Fprintf(a.Stdout, "\nRun 'shipfolio gaps %s' for the prompts that do not name it.\n", pos[0])
 		}
@@ -581,6 +600,32 @@ func (a *App) promptsSuggest(ctx context.Context, args []string) error {
 	return nil
 }
 
+// checkCell says what one assistant's latest answer did with the product.
+// No answer yet is unknown, not "not named".
+func checkCell(latest map[string]client.VisibilityCheck, engine string) string {
+	c, ok := latest[engine]
+	switch {
+	case !ok:
+		return none
+	case c.Error != "":
+		return "failed"
+	case !c.Mentioned && !c.Cited:
+		return "not named"
+	}
+	out := "named"
+	if !c.Mentioned {
+		out = "cited only"
+	} else {
+		if c.Rank > 0 {
+			out += " #" + strconv.Itoa(c.Rank)
+		}
+		if c.Cited {
+			out += ", cited"
+		}
+	}
+	return out
+}
+
 func (a *App) gaps(ctx context.Context, args []string) error {
 	fs, c := newFlags("gaps", "gaps PRODUCT [--advise] [--period 28d|90d] [--lang en|es|zh-CN]", a.Stderr)
 	advise := fs.Bool("advise", false, "ask Claude what to do about them now")
@@ -611,7 +656,7 @@ func (a *App) gaps(ctx context.Context, args []string) error {
 		return err
 	}
 	g := resp.Data.Gaps
-	fmt.Fprintf(a.Stdout, "%s · named in %d prompts, missing from %d\n", p.Domain, g.Covered, len(g.Prompts))
+	fmt.Fprintf(a.Stdout, "%s · every assistant names it in %d prompts, at least one leaves it out of %d\n", p.Domain, g.Covered, len(g.Prompts))
 	switch {
 	case g.Covered == 0 && len(g.Prompts) == 0 && g.Unanswered == 0:
 		fmt.Fprintln(a.Stdout, "\nNo answers to compare yet. Add the questions people ask assistants with 'shipfolio prompts add'; each is asked once a week.")

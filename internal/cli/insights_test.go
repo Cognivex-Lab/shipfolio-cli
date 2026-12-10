@@ -153,7 +153,9 @@ func TestAIAndPaidReports(t *testing.T) {
 		"GET /v1/ai-traffic": ok(`{"note":"","period":` + period + `,"products":[{"id":"prd_a","name":"Alpha","domain":"alpha.com","ga4":true,"current":{"sessions":337,"key_events":2,"share_of_sessions":0.024},"change":{"sessions":-0.254}},
 			{"id":"prd_b","name":"Beta","domain":"beta.io","ga4":false,"current":{"sessions":0,"key_events":0,"share_of_sessions":0},"change":{}}]}`),
 		"GET /v1/visibility": ok(`{"period":` + period + `,"configured_engines":["claude","chatgpt"],"product_id":"prd_a","current":` + stats + `,"previous":` + stats + `,
-			"prompts":[{"id":"vpr_1","text":"best form builder"}],"note":""}`),
+			"engines":{"claude":` + stats + `,"chatgpt":` + stats + `},
+			"prompts":[{"id":"vpr_1","text":"best form builder","latest":{"claude":{"mentioned":true,"cited":true,"rank":2},"chatgpt":{"mentioned":false,"cited":false,"rank":0}}},
+				{"id":"vpr_2","text":"survey tools","latest":{"claude":{"mentioned":false,"error":"engine_error"}}}],"note":""}`),
 		"GET /v1/visibility/gaps":                   ok(gaps + `null}`),
 		"POST /v1/products/prd_a/visibility/advice": ok(gaps + `{"summary":"Publish a comparison.","prompts":[{"prompt_id":"vpr_1","why":"No page answers it.","actions":["Write /vs/beta"]}],"sources":[{"domain":"reddit.com","action":"Answer the thread."}]}}`),
 		"GET /v1/seo-data":                          ok(`{"enabled":true,"month":"2026-12","plan":"indie","spent_usd":0.53,"allowance_usd":3,"markets":[{"id":"us-en","name":"United States"}]}`),
@@ -176,8 +178,12 @@ func TestAIAndPaidReports(t *testing.T) {
 		t.Fatalf("ai-traffic: %q", r.stdout)
 	}
 	r = app.exec("visibility", "alpha.com", "--period", "90d")
-	if r.code != 0 || !strings.Contains(r.stdout, "this period     8        50.0%      —      2.0       25.0%") || !strings.Contains(r.stdout, "best form builder") {
+	if r.code != 0 || !strings.Contains(r.stdout, "this period     8        50.0%      —      2.0       25.0%") || !strings.Contains(r.stdout, "best form builder  named #2, cited  not named") {
 		t.Fatalf("visibility: %q", r.stdout)
+	}
+	// A failed check and an assistant not asked yet are not "not named".
+	if !strings.Contains(r.stdout, "survey tools       failed           —") || !strings.Contains(r.stdout, "  chatgpt       8        50.0%") {
+		t.Fatalf("visibility by engine: %q", r.stdout)
 	}
 	if got := api.lastCall(); got != "GET /v1/visibility?period=last_90_days&product_id=prd_a" {
 		t.Fatalf("call = %q", got)

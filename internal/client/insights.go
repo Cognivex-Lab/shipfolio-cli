@@ -73,16 +73,28 @@ type VisibilityStats struct {
 	ShareOfVoice *float64 `json:"share_of_voice"`
 }
 
+// VisibilityCheck is one assistant's latest answer to one prompt. Rank is
+// the product's place among the brands named, 0 when it is not named.
+type VisibilityCheck struct {
+	Date      string `json:"date"`
+	Mentioned bool   `json:"mentioned"`
+	Cited     bool   `json:"cited"`
+	Rank      int    `json:"rank"`
+	Error     string `json:"error"`
+}
+
 // Visibility is the workspace's view (Products) or one product's (Prompts).
 type Visibility struct {
-	Period    Period          `json:"period"`
-	Engines   []string        `json:"configured_engines"`
-	ProductID string          `json:"product_id"`
-	Current   VisibilityStats `json:"current"`
-	Previous  VisibilityStats `json:"previous"`
+	Period    Period                     `json:"period"`
+	Engines   []string                   `json:"configured_engines"`
+	ProductID string                     `json:"product_id"`
+	Current   VisibilityStats            `json:"current"`
+	Previous  VisibilityStats            `json:"previous"`
+	ByEngine  map[string]VisibilityStats `json:"engines"`
 	Prompts   []struct {
-		ID   string `json:"id"`
-		Text string `json:"text"`
+		ID     string                     `json:"id"`
+		Text   string                     `json:"text"`
+		Latest map[string]VisibilityCheck `json:"latest"`
 	} `json:"prompts"`
 	Products []struct {
 		ID      string          `json:"id"`
