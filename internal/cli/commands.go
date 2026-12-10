@@ -472,6 +472,9 @@ func (a *App) breakdown(ctx context.Context, args []string) error {
 }
 
 func (a *App) alerts(ctx context.Context, args []string) error {
+	if len(args) > 0 && args[0] == "explain" {
+		return a.alertExplain(ctx, args[1:])
+	}
 	fs, c := newFlags("alerts", "alerts [--product PRODUCT]", a.Stderr)
 	product := fs.String("product", "", "only this product")
 	if _, err := parse(fs, args); err != nil {
@@ -506,15 +509,19 @@ func (a *App) alerts(ctx context.Context, args []string) error {
 		names[p.ID] = productLabel(p.Name, p.Domain)
 	}
 	tw := newTable(a.Stdout)
-	row(tw, "DATE", "PRODUCT", "ALERT")
+	row(tw, "ID", "DATE", "PRODUCT", "ALERT")
 	for _, e := range resp.Data {
 		name := names[e.ProductID]
 		if name == "" {
 			name = e.ProductID
 		}
-		row(tw, e.Date, name, e.Message)
+		row(tw, e.ID, e.Date, name, e.Message)
 	}
-	return tw.Flush()
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	fmt.Fprintln(a.Stdout, "\nRun 'shipfolio alerts explain ID' for why one fired.")
+	return nil
 }
 
 func (a *App) products(ctx context.Context, args []string) error {

@@ -64,6 +64,23 @@ shipfolio tasks done|dismiss|reopen ID...
 shipfolio tasks add PRODUCT TITLE [--url URL] [--query QUERY] [--fix TEXT]
 shipfolio audit PRODUCT [--run] [--all]
 shipfolio suggest PRODUCT URL [--lang en|es|zh-CN]
+shipfolio digest [--lang en|es|zh-CN]
+shipfolio alerts explain ID [--lang en|es|zh-CN]
+shipfolio opportunities PRODUCT [--period 7d|28d|90d] [--type TYPE] [--limit N]
+shipfolio search brand PRODUCT | overlap | cannibalization PRODUCT
+shipfolio index PRODUCT [--run] [--all]
+shipfolio coverage PRODUCT [--run]
+shipfolio sitemaps PRODUCT
+shipfolio sitemaps submit PRODUCT URL
+shipfolio vitals PRODUCT [--run]
+shipfolio ai-traffic [PRODUCT] [--period 7d|28d|90d]
+shipfolio visibility [PRODUCT] [--period 28d|90d]
+shipfolio gaps PRODUCT [--advise] [--lang en|es|zh-CN]
+shipfolio seo-data
+shipfolio ranks PRODUCT [--check]
+shipfolio keywords PRODUCT SEED... [--market MARKET] [--limit N]
+shipfolio research PRODUCT [DOMAIN] [--market MARKET] [--refresh]
+shipfolio backlinks PRODUCT [DOMAIN] [--refresh]
 
 shipfolio products                      # list, with data sources
 shipfolio products add NAME DOMAIN [--tags a,b]
@@ -138,6 +155,14 @@ test "$(shipfolio alerts --json | jq '.data | length')" -eq 0
 Shipfolio serves the same data over MCP at `https://api.shipfolio.ai/mcp`. Clients that support MCP authorization (OAuth), such as Claude, Cursor and VS Code, need only that URL: they open a browser where you sign in and approve read-only access. Other clients send an API key: `shipfolio mcp` prints a config block for clients that read an `mcpServers` file. Give agents a key with only the `metrics:read` scope.
 
 The REST API is described in OpenAPI 3.1 at <https://api.shipfolio.ai/openapi.json>.
+
+## Reports
+
+`shipfolio digest` prints this week's report as the Monday email reads, with Claude's summary when the server has Claude; it sends nothing. `shipfolio alerts explain ID` shows why a traffic-drop alert fired.
+
+The other reports read what Shipfolio already holds: `opportunities`, `search brand|overlap|cannibalization`, `index`, `coverage`, `sitemaps`, `vitals`, `ai-traffic`, `visibility` and `gaps`. `--run` on `index`, `coverage` and `vitals` asks Google again now, `gaps --advise` asks Claude, and `sitemaps submit` writes to Search Console; these need a key with the `sync:write` scope, and submitting needs the Google account to have allowed it in the dashboard.
+
+`ranks --check`, `keywords`, `research PRODUCT DOMAIN` and `backlinks PRODUCT DOMAIN` buy data from DataForSEO out of the plan's monthly allowance. Each prints what it cost, and `shipfolio seo-data` shows what is left. `research PRODUCT` and `backlinks PRODUCT` without a domain list what is already kept, for free.
 
 ## SEO and GEO tasks
 
