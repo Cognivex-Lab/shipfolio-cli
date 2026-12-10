@@ -94,6 +94,27 @@ type Visibility struct {
 	Note string `json:"note"`
 }
 
+// Prompt is a question tracked in AI answers.
+type Prompt struct {
+	ID        string `json:"id"`
+	Text      string `json:"text"`
+	ProductID string `json:"product_id"`
+}
+
+// PromptIdeas are questions worth tracking; From is "claude" or "queries".
+type PromptIdeas struct {
+	From  string `json:"from"`
+	Ideas []struct {
+		Text string `json:"text"`
+		Why  string `json:"why"`
+	} `json:"ideas"`
+}
+
+// PromptCheck is what asking a prompt now started.
+type PromptCheck struct {
+	Engines []string `json:"configured_engines"`
+}
+
 type Count struct {
 	Name  string `json:"name"`
 	Count int    `json:"count"`
