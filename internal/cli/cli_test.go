@@ -34,6 +34,9 @@ type fakeAPI struct {
 	issued              int
 	revoked             []string
 	tamperState         bool
+	// extra answers "METHOD path" with a canned body, for routes the
+	// switch below does not serve.
+	extra map[string]string
 }
 
 func (f *fakeAPI) Calls() []string {
@@ -197,6 +200,10 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 		case "DELETE /v1/products/prd_b":
 			io.WriteString(w, `{"status":"ok","data":{"deleted":true}}`)
 		default:
+			if body, ok := f.extra[r.Method+" "+r.URL.Path]; ok {
+				io.WriteString(w, body)
+				return
+			}
 			apiError(w, 404, "not_found", "not found")
 		}
 	}))

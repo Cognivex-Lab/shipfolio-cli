@@ -72,6 +72,8 @@ Data:
                              landing pages, Bing queries or Bing pages
   movers PRODUCT DIM         What gained and lost the most against the period before
   alerts                     Traffic-drop alerts, newest first
+  alerts explain ID          Why one fired, with Claude's reading
+  digest                     This week's report as the weekly email reads, with Claude's summary
   notes                      Annotations on the charts
   note add DATE TEXT         Annotate a day (DATE may be today)
   note rm ID                 Delete an annotation
@@ -84,6 +86,25 @@ SEO and GEO:
   tasks add PRODUCT TITLE    Add a task (--url, --query, --fix)
   audit PRODUCT              The site as search and AI crawlers read it (--run to audit now)
   suggest PRODUCT URL        Claude's suggestions for a page: title, description, sections
+  opportunities PRODUCT      Queries and pages close to more clicks
+  search brand PRODUCT       Searches with the brand name against those without
+  search overlap             Queries more than one product shows for
+  search cannibalization PRODUCT  Queries several pages of one site compete for
+  index PRODUCT              Google's verdict on the top pages (--run to ask now)
+  coverage PRODUCT           How much of the sitemap is indexed (--run to inspect more)
+  sitemaps PRODUCT           Sitemaps in Search Console
+  sitemaps submit PRODUCT URL  Submit a sitemap to Search Console
+  vitals PRODUCT             Core Web Vitals from real visits (--run to read now)
+  ai-traffic [PRODUCT]       Visits that came from AI assistants
+  visibility [PRODUCT]       How often AI assistants name the products
+  gaps PRODUCT               Prompts that do not name it (--advise asks Claude what to do)
+
+Paid SEO data (from the plan's monthly allowance):
+  seo-data                   What the allowance is and how much is spent
+  ranks PRODUCT              Tracked keyword positions (--check to check now)
+  keywords PRODUCT SEED...   Keyword ideas with volume and difficulty
+  research PRODUCT [DOMAIN]  A domain's keywords, competitors and keyword gap, with history
+  backlinks PRODUCT [DOMAIN] Backlink totals, with history
 
 Products and sources:
   products                   List products and their data sources
@@ -143,8 +164,38 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		err = a.breakdown(ctx, rest)
 	case "movers":
 		err = a.movers(ctx, rest)
-	case "alerts":
+	case "alerts", "alert":
 		err = a.alerts(ctx, rest)
+	case "digest":
+		err = a.digest(ctx, rest)
+	case "opportunities":
+		err = a.opportunities(ctx, rest)
+	case "ai-traffic":
+		err = a.aiTraffic(ctx, rest)
+	case "visibility":
+		err = a.visibility(ctx, rest)
+	case "gaps":
+		err = a.gaps(ctx, rest)
+	case "index":
+		err = a.index(ctx, rest)
+	case "coverage":
+		err = a.coverage(ctx, rest)
+	case "sitemaps", "sitemap":
+		err = a.sitemaps(ctx, rest)
+	case "vitals":
+		err = a.vitals(ctx, rest)
+	case "ranks":
+		err = a.ranks(ctx, rest)
+	case "keywords":
+		err = a.keywords(ctx, rest)
+	case "research":
+		err = a.research(ctx, rest)
+	case "backlinks":
+		err = a.backlinks(ctx, rest)
+	case "search":
+		err = a.search(ctx, rest)
+	case "seo-data":
+		err = a.seoData(ctx, rest)
 	case "notes", "note", "annotations":
 		err = a.notes(ctx, rest)
 	case "tasks", "task":
