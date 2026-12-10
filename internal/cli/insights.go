@@ -377,6 +377,15 @@ func (a *App) visibility(ctx context.Context, args []string) error {
 	if err := tw.Flush(); err != nil {
 		return err
 	}
+	if len(pos) == 0 {
+		tracked := 0
+		for _, p := range d.Products {
+			tracked += p.Prompts
+		}
+		if tracked == 0 {
+			fmt.Fprintln(a.Stdout, "\nNo prompts yet. Add the questions people ask assistants in the dashboard, on a product's AI visibility page.")
+		}
+	}
 	if len(pos) == 1 {
 		if len(d.Prompts) == 0 {
 			fmt.Fprintln(a.Stdout, "\nNo prompts yet. Add the questions people ask assistants in the dashboard, on the product's AI visibility page.")
@@ -422,6 +431,13 @@ func (a *App) gaps(ctx context.Context, args []string) error {
 	}
 	g := resp.Data.Gaps
 	fmt.Fprintf(a.Stdout, "%s · named in %d prompts, missing from %d\n", p.Domain, g.Covered, len(g.Prompts))
+	switch {
+	case g.Covered == 0 && len(g.Prompts) == 0 && g.Unanswered == 0:
+		fmt.Fprintln(a.Stdout, "\nNo answers to compare yet. Add the questions people ask assistants in the dashboard, on the product's AI visibility page; each is asked once a week.")
+		return nil
+	case g.Unanswered > 0:
+		fmt.Fprintf(a.Stdout, "%d prompts have no answer yet.\n", g.Unanswered)
+	}
 	why := map[string]string{}
 	if adv := resp.Data.Advice; adv != nil {
 		fmt.Fprintf(a.Stdout, "\n%s\n", adv.Summary)

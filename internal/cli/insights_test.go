@@ -186,6 +186,15 @@ func TestAIAndPaidReports(t *testing.T) {
 	if r.code != 0 || !strings.Contains(r.stdout, `"best form builder" · not named by chatgpt`) || !strings.Contains(r.stdout, "Named instead: Beta (4)") || !strings.Contains(r.stdout, "gaps alpha.com --advise") {
 		t.Fatalf("gaps: %q", r.stdout)
 	}
+	// Nothing asked yet is said plainly, with where to add prompts.
+	api.extra["GET /v1/visibility/gaps"] = ok(`{"ai_enabled":true,"note":"","gaps":{"covered_prompts":0,"unanswered_prompts":0,"top_competitors":[],"top_sources":[],"prompts":[]},"advice":null}`)
+	if r := app.exec("gaps", "alpha.com"); r.code != 0 || !strings.Contains(r.stdout, "No answers to compare yet.") {
+		t.Fatalf("empty gaps: %q", r.stdout)
+	}
+	api.extra["GET /v1/visibility"] = ok(`{"period":` + period + `,"configured_engines":["claude"],"products":[{"id":"prd_a","name":"Alpha","domain":"alpha.com","prompts":0,"current":{"answered":0,"failed":0}}],"note":""}`)
+	if r := app.exec("visibility"); r.code != 0 || !strings.Contains(r.stdout, "No prompts yet.") || !strings.Contains(r.stdout, "alpha.com  0        0        —") {
+		t.Fatalf("empty visibility: %q", r.stdout)
+	}
 	r = app.exec("gaps", "alpha.com", "--advise", "--lang", "es")
 	if r.code != 0 || !strings.Contains(r.stdout, "Publish a comparison.") || !strings.Contains(r.stdout, "  - Write /vs/beta") || !strings.Contains(r.stdout, "reddit.com: Answer the thread.") {
 		t.Fatalf("gaps --advise: %q", r.stdout)
